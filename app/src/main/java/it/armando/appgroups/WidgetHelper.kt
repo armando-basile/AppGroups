@@ -42,7 +42,8 @@ object WidgetHelper {
         val views = RemoteViews(context.packageName, R.layout.widget_group).apply {
             setImageViewBitmap(R.id.widget_icon, squircle(source, sizePx))
             setTextViewText(R.id.widget_label, label)
-            setTextViewTextSize(R.id.widget_label, TypedValue.COMPLEX_UNIT_SP, style.textSp)
+            val unit = if (style.ignoreFontScale) TypedValue.COMPLEX_UNIT_DIP else TypedValue.COMPLEX_UNIT_SP
+            setTextViewTextSize(R.id.widget_label, unit, style.textSp)
             setTextColor(R.id.widget_label, if (style.lightText) 0xFFFFFFFF.toInt() else 0xFF000000.toInt())
             setOnClickPendingIntent(R.id.widget_root, clickIntent(context, widgetId, group))
         }

@@ -59,7 +59,7 @@ object BackupManager {
             put(
                 "widget",
                 JSONObject().put("iconDp", widget.iconDp).put("textSp", widget.textSp.toDouble())
-                    .put("lightText", widget.lightText),
+                    .put("lightText", widget.lightText).put("ignoreFontScale", widget.ignoreFontScale),
             )
         }
         return root.toString(2).toByteArray(Charsets.UTF_8)
@@ -109,6 +109,7 @@ object BackupManager {
                 iconDp = it.optInt("iconDp", defaults.iconDp).coerceIn(40, 80),
                 textSp = it.optDouble("textSp", defaults.textSp.toDouble()).toFloat().coerceIn(8f, 18f),
                 lightText = it.optBoolean("lightText", defaults.lightText),
+                ignoreFontScale = it.optBoolean("ignoreFontScale", defaults.ignoreFontScale),
             )
         } ?: defaults
 

@@ -50,7 +50,8 @@
     <string name="popup_rows">Righe visibili (poi scorre)</string>
     <string name="widget_hint">Aggiungilo dalla home: tocco prolungato → Widget → App Groups. Regola i valori qui sotto per farlo coincidere con le icone del launcher.</string>
     <string name="widget_icon_size">Dimensione icona: %1$d dp</string>
-    <string name="widget_text_size">Dimensione testo: %1$.1f sp</string>
+    <string name="widget_text_size">Dimensione testo: %1$.1f</string>
+    <string name="widget_ignore_font_scale">Ignora dimensione carattere di sistema</string>
     <string name="widget_light_text">Testo etichetta bianco</string>
     <string name="close">Chiudi</string>
     <string name="ok">OK</string>

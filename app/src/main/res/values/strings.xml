@@ -50,7 +50,8 @@
     <string name="popup_rows">Visible rows (then scroll)</string>
     <string name="widget_hint">Add it from the home screen: long-press → Widgets → App Groups. Adjust the values below to match your launcher icons.</string>
     <string name="widget_icon_size">Icon size: %1$d dp</string>
-    <string name="widget_text_size">Text size: %1$.1f sp</string>
+    <string name="widget_text_size">Text size: %1$.1f</string>
+    <string name="widget_ignore_font_scale">Ignore system font size</string>
     <string name="widget_light_text">White label text</string>
     <string name="close">Close</string>
     <string name="ok">OK</string>

@@ -60,7 +60,13 @@ data class Group(
     }
 }
 
-data class WidgetStyle(val iconDp: Int = 56, val textSp: Float = 14.5f, val lightText: Boolean = true)
+data class WidgetStyle(
+    val iconDp: Int = 56,
+    val textSp: Float = 14.5f,
+    val lightText: Boolean = true,
+    /** Sizes the label in dp instead of sp, so it does not follow the system font size (like launcher labels). */
+    val ignoreFontScale: Boolean = true,
+)
 
 data class PopupSettings(val columns: Int = 4, val rows: Int = 4) {
     companion object {
@@ -125,6 +131,7 @@ class GroupRepository(context: Context) {
         iconDp = widgetPrefs.getInt("style_icon_dp", WidgetStyle().iconDp),
         textSp = widgetPrefs.getFloat("style_text_sp", WidgetStyle().textSp),
         lightText = widgetPrefs.getBoolean("style_light_text", WidgetStyle().lightText),
+        ignoreFontScale = widgetPrefs.getBoolean("style_ignore_font_scale", WidgetStyle().ignoreFontScale),
     )
 
     fun popupSettings() = PopupSettings(
@@ -144,6 +151,7 @@ class GroupRepository(context: Context) {
             .putInt("style_icon_dp", style.iconDp)
             .putFloat("style_text_sp", style.textSp)
             .putBoolean("style_light_text", style.lightText)
+            .putBoolean("style_ignore_font_scale", style.ignoreFontScale)
             .apply()
     }
 

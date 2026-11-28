@@ -303,6 +303,13 @@ private fun SettingsDialog(repo: GroupRepository, updates: UpdateController, onC
                     valueRange = 8f..18f,
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.widget_ignore_font_scale), modifier = Modifier.weight(1f))
+                    Switch(
+                        checked = style.ignoreFontScale,
+                        onCheckedChange = { change(style.copy(ignoreFontScale = it)) },
+                    )
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.widget_light_text), modifier = Modifier.weight(1f))
                     Switch(checked = style.lightText, onCheckedChange = { change(style.copy(lightText = it)) })
                 }
