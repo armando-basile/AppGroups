@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -20,15 +22,22 @@ android {
         }
     }
 
-    // Release signing comes from the environment so no key material lives in the repository.
-    val releaseKeystore = System.getenv("KEYSTORE_FILE")?.let(::file)
+    // Release signing comes from the environment (CI) or local.properties (gitignored), so no key material lives in Git.
+    val localProps = Properties().apply {
+        rootProject.file("local.properties").takeIf { it.isFile }?.inputStream()?.use(::load)
+    }
+    fun signingValue(envName: String, propName: String): String? =
+        System.getenv(envName)?.takeIf { it.isNotBlank() }
+            ?: localProps.getProperty(propName)?.takeIf { it.isNotBlank() }
+
+    val releaseKeystore = signingValue("KEYSTORE_FILE", "keystore.file")?.let(rootProject::file)
     signingConfigs {
         if (releaseKeystore != null) {
             create("release") {
                 storeFile = releaseKeystore
-                storePassword = System.getenv("KEYSTORE_PASSWORD")
-                keyAlias = System.getenv("KEY_ALIAS")
-                keyPassword = System.getenv("KEY_PASSWORD")
+                storePassword = signingValue("KEYSTORE_PASSWORD", "keystore.password")
+                keyAlias = signingValue("KEY_ALIAS", "keystore.alias")
+                keyPassword = signingValue("KEY_PASSWORD", "keystore.keyPassword")
             }
         }
     }

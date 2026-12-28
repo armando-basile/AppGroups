@@ -53,6 +53,15 @@
     <string name="widget_text_size">Dimensione testo: %1$.1f</string>
     <string name="widget_ignore_font_scale">Ignora dimensione carattere di sistema</string>
     <string name="widget_light_text">Testo etichetta bianco</string>
+    <string name="notification_listener_label">Badge notifiche di App Groups</string>
+    <string name="badges_section">Badge notifiche</string>
+    <string name="badges_hint">Mostra il numero di notifiche attive sulle icone nel popup e il totale sui widget 1×1 nella home. Vengono letti solo i nomi delle app e il conteggio, mai il testo delle notifiche.</string>
+    <string name="badges_enable">Mostra badge notifiche</string>
+    <string name="badges_permission_hint">Concedi ad App Groups l\'accesso alle notifiche per contare le notifiche attive.</string>
+    <string name="badges_permission_hint_api33">Concedi ad App Groups l\'accesso alle notifiche. Se l\'opzione è disabilitata su Android 13+, apri prima Info app → menu ⋮ → Consenti impostazioni con restrizioni.</string>
+    <string name="badges_open_access">Apri accesso alle notifiche</string>
+    <string name="badges_open_app_info">Apri info app</string>
+    <string name="badges_access_granted">Accesso alle notifiche attivo.</string>
     <string name="close">Chiudi</string>
     <string name="ok">OK</string>
     <string name="updates_section">Aggiornamenti</string>

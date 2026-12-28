@@ -53,6 +53,15 @@
     <string name="widget_text_size">Text size: %1$.1f</string>
     <string name="widget_ignore_font_scale">Ignore system font size</string>
     <string name="widget_light_text">White label text</string>
+    <string name="notification_listener_label">App Groups notification badges</string>
+    <string name="badges_section">Notification badges</string>
+    <string name="badges_hint">Show active notification counts on app icons in the popup and their total on 1×1 home widgets. Only package names and counts are read, never notification text.</string>
+    <string name="badges_enable">Show notification badges</string>
+    <string name="badges_permission_hint">Grant notification access to App Groups so it can count active notifications.</string>
+    <string name="badges_permission_hint_api33">Grant notification access to App Groups. If the toggle is disabled on Android 13+, open App info → menu ⋮ → Allow restricted settings first.</string>
+    <string name="badges_open_access">Open notification access</string>
+    <string name="badges_open_app_info">Open app info</string>
+    <string name="badges_access_granted">Notification access enabled.</string>
     <string name="close">Close</string>
     <string name="ok">OK</string>
     <string name="updates_section">Updates</string>

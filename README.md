@@ -40,6 +40,7 @@ Launcher folders are great until you want the same tidy look *everywhere*: on ev
 - **Drag and drop ordering** to place every app exactly where you want it.
 - **Preview** a group from the app before adding anything to the home screen.
 - **Home screen widget (1x1)** that is drawn to look like a launcher icon and has **no corner badge**. Icon size and label size are adjustable to match your launcher.
+- **Notification badges (optional)** showing active notification counts on app icons inside the popup and their combined total on 1x1 home widgets.
 - **Pinned shortcut** as an alternative when you need an icon where a widget can't go. Some launchers add a small app badge to shortcuts.
 - **Backup and restore** to a folder you choose, or to any location offered by the system file picker, including **Google Drive**. The app remembers the file and updates it next time.
 - **In-app updates** from GitHub Releases: check manually or at startup, with a SHA-256 and signature check before anything is installed.
@@ -65,7 +66,13 @@ Launcher folders are great until you want the same tidy look *everywhere*: on ev
 
 1. Download `AppGroups-vX.Y.Z.apk` from the [latest release](https://github.com/armando-basile/AppGroups/releases/latest).
 2. Open it on your phone. Android asks you to allow installing apps from your browser or file manager: this is expected for apps that are not on Google Play.
-3. Open **App Groups**, tap **+**, name the group, choose an icon and the apps, then save.
+3. **If Google Play Protect blocks the installation** (*"App blocked to protect your device"*): because App Groups declares `BIND_NOTIFICATION_LISTENER_SERVICE` for the optional notification badges and is distributed outside Google Play, Play Protect's Enhanced Fraud Protection may block sideloading from a browser or file manager without showing an *"Install anyway"* button. You can install it in either of these ways:
+   - **Via ADB from a computer (recommended, no need to disable Play Protect):**
+     ```bash
+     adb install -r AppGroups-vX.Y.Z.apk
+     ```
+   - **Directly on the phone:** open **Google Play Store → profile icon → Play Protect → ⚙ (Settings)**, temporarily turn off **Scan apps with Play Protect**, install the APK, and turn Play Protect back on immediately afterwards.
+4. Open **App Groups**, tap **+**, name the group, choose an icon and the apps, then save.
 
 **Requirements:** Android 8.0 (API 26) or newer.
 
@@ -80,6 +87,19 @@ sha256sum -c AppGroups-vX.Y.Z.apk.sha256
 **Widget (recommended, no badge).** Long-press the home screen, open **Widgets**, find **App Groups**, drag the 1x1 widget to a free cell and pick the group. Open **Settings** in the app to match the icon and text size to your launcher.
 
 **Pinned shortcut.** Tap the home icon next to the group in the list and confirm. On some devices you first have to allow *Home screen shortcuts* for the app in the system settings. Some launchers draw a small badge on pinned shortcuts: that is done by the launcher and cannot be turned off by the app.
+
+### Notification badges
+
+Notification badges are **optional** and disabled by default. When enabled, each app icon in the popup shows its active notification count and each **1x1 home widget** shows the total count for the apps in that group (pinned shortcuts do not support dynamic badges). App Groups only reads package names and notification counts — never notification text or content.
+
+To enable them:
+
+1. Open **App Groups → Settings → Notification badges** and turn on **Show notification badges**.
+2. Tap **Open notification access** and enable **App Groups**.
+3. **If Android 13+ denies access** (*"Restricted setting"* / *"Access denied"*): sideloaded apps have restricted settings locked by default. To unlock it:
+   1. Return to **App Groups → Settings → Notification badges** and tap **Open app info** (or open *Android Settings → Apps → App Groups*).
+   2. Tap the **⋮** menu in the top-right corner and select **Allow restricted settings** (on some devices, such as Realme UI / Android 15–16, this option may appear at the bottom of the *App info* page), then confirm with your PIN or fingerprint.
+   3. Go back, tap **Open notification access**, and enable **App Groups**.
 
 ### Updates
 
@@ -128,7 +148,7 @@ The repository needs these Actions secrets: `ANDROID_KEYSTORE_BASE64`, `ANDROID_
 
 ## Tech stack
 
-Kotlin, Jetpack Compose with Material 3, `LauncherApps` and `ShortcutManager`, App Widgets, `PackageInstaller`, GitHub Actions.
+Kotlin, Jetpack Compose with Material 3, `LauncherApps` and `ShortcutManager`, App Widgets, `NotificationListenerService`, `PackageInstaller`, GitHub Actions.
 
 ## Contributing
 

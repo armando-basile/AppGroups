@@ -15,6 +15,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.snapping.SnapPosition
@@ -25,11 +26,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -46,6 +49,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,9 +62,11 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 class PopupActivity : ComponentActivity() {
     private var groupId by mutableStateOf<String?>(null)
@@ -110,12 +117,24 @@ private fun GroupSheet(groupId: String?, onDismiss: () -> Unit) {
     val group = remember(groupId) { groupId?.let { GroupRepository(context).get(it) } }
     val apps by produceState<List<PopupApp>?>(null, group) {
         value = withContext(Dispatchers.Default) {
-            group?.apps.orEmpty()
-                .mapNotNull { AppCatalog.find(context, it) }
-                .map { PopupApp(it, it.label.toString(), AppIconBitmap.of(it.getIcon(0))) }
+            group?.apps.orEmpty().mapNotNull { ref ->
+                AppCatalog.find(context, ref)?.let { info ->
+                    PopupApp(
+                        info = info,
+                        label = info.label.toString(),
+                        icon = AppIconBitmap.of(info.getIcon(0)),
+                        badgeKey = AppBadgeKey(ref.pkg, ref.user),
+                    )
+                }
+            }
         }
     }
     val settings = remember(groupId) { GroupRepository(context).popupSettings() }
+    val badgesActive = NotificationBadgeStore.isActive(context)
+    val badgeCounts by NotificationBadgeStore.counts.collectAsState()
+    LaunchedEffect(groupId, badgesActive) {
+        if (badgesActive) BadgeNotificationListener.ensureBound(context)
+    }
 
     BottomPanel(onDismiss) {
         Row(
@@ -168,6 +187,7 @@ private fun GroupSheet(groupId: String?, onDismiss: () -> Unit) {
                     .heightIn(max = itemHeight * settings.rows + rowSpacing * (settings.rows - 1)),
             ) {
                 items(loadedApps, key = { it.key }) { app ->
+                    val badgeCount = if (badgesActive) badgeCounts[app.badgeKey] ?: 0 else 0
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
@@ -177,7 +197,18 @@ private fun GroupSheet(groupId: String?, onDismiss: () -> Unit) {
                                 else Toast.makeText(context, failed, Toast.LENGTH_SHORT).show()
                             },
                     ) {
-                        Image(bitmap = app.icon, contentDescription = null, modifier = Modifier.size(56.dp))
+                        Box(contentAlignment = Alignment.Center) {
+                            Image(bitmap = app.icon, contentDescription = null, modifier = Modifier.size(56.dp))
+                            if (badgeCount > 0) {
+                                NotificationBadge(
+                                    count = badgeCount,
+                                    borderColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .offset(x = 4.dp, y = (-4).dp),
+                                )
+                            }
+                        }
                         Text(
                             text = app.label,
                             style = MaterialTheme.typography.labelMedium,
@@ -193,7 +224,33 @@ private fun GroupSheet(groupId: String?, onDismiss: () -> Unit) {
     }
 }
 
-private class PopupApp(val info: LauncherActivityInfo, val label: String, val icon: ImageBitmap) {
+@Composable
+private fun NotificationBadge(count: Int, borderColor: Color, modifier: Modifier = Modifier) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .defaultMinSize(minWidth = 20.dp, minHeight = 20.dp)
+            .background(Color(0xFFE53935), RoundedCornerShape(10.dp))
+            .border(1.5.dp, borderColor, RoundedCornerShape(10.dp))
+            .padding(horizontal = 5.dp, vertical = 1.dp),
+    ) {
+        Text(
+            text = formatBadgeCount(count),
+            color = Color.White,
+            fontSize = 11.sp,
+            lineHeight = 12.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+        )
+    }
+}
+
+private class PopupApp(
+    val info: LauncherActivityInfo,
+    val label: String,
+    val icon: ImageBitmap,
+    val badgeKey: AppBadgeKey,
+) {
     val key = info.componentName.flattenToString() + info.user.hashCode()
 }
 

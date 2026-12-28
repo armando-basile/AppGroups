@@ -13,6 +13,7 @@ import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.Rect
 import android.util.TypedValue
+import android.view.View
 import android.widget.RemoteViews
 import androidx.core.graphics.createBitmap
 import kotlin.math.abs
@@ -29,11 +30,30 @@ object WidgetHelper {
         ids.forEach { update(context, manager, it) }
     }
 
+    fun updateForChangedCounts(
+        context: Context,
+        oldCounts: Map<AppBadgeKey, Int>,
+        newCounts: Map<AppBadgeKey, Int>,
+    ) {
+        val manager = AppWidgetManager.getInstance(context)
+        val ids = manager.getAppWidgetIds(ComponentName(context, GroupWidgetProvider::class.java))
+        if (ids.isEmpty()) return
+        val repo = GroupRepository(context)
+        val groupsById = repo.all().associateBy { it.id }
+        for (widgetId in ids) {
+            val group = repo.widgetGroupId(widgetId)?.let(groupsById::get) ?: continue
+            if (groupBadgeCount(group, oldCounts) != groupBadgeCount(group, newCounts)) {
+                update(context, manager, widgetId)
+            }
+        }
+    }
+
     fun update(context: Context, manager: AppWidgetManager, widgetId: Int) {
         val repo = GroupRepository(context)
         val style = repo.widgetStyle()
         val group = repo.widgetGroupId(widgetId)?.let(repo::get)
         val sizePx = (style.iconDp * context.resources.displayMetrics.density).roundToInt()
+        val badgeCount = group?.let { NotificationBadgeStore.groupCount(context, it) } ?: 0
 
         val source = group?.let { repo.iconBitmap(it.id) }
             ?: IconRenderer.fromDrawable(context, requireNotNull(context.getDrawable(R.mipmap.ic_launcher)))
@@ -41,6 +61,12 @@ object WidgetHelper {
 
         val views = RemoteViews(context.packageName, R.layout.widget_group).apply {
             setImageViewBitmap(R.id.widget_icon, squircle(source, sizePx))
+            if (badgeCount > 0) {
+                setViewVisibility(R.id.widget_badge, View.VISIBLE)
+                setTextViewText(R.id.widget_badge, formatBadgeCount(badgeCount))
+            } else {
+                setViewVisibility(R.id.widget_badge, View.GONE)
+            }
             setTextViewText(R.id.widget_label, label)
             val unit = if (style.ignoreFontScale) TypedValue.COMPLEX_UNIT_DIP else TypedValue.COMPLEX_UNIT_SP
             setTextViewTextSize(R.id.widget_label, unit, style.textSp)

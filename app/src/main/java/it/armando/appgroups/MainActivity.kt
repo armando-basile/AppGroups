@@ -2,6 +2,7 @@ package it.armando.appgroups
 
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
@@ -52,6 +53,7 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -66,6 +68,9 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -254,9 +259,27 @@ private fun GroupListScreen(
 @Composable
 private fun SettingsDialog(repo: GroupRepository, updates: UpdateController, onClose: () -> Unit) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     var checkOnStartup by remember { mutableStateOf(updates.checkOnStartup) }
     var style by remember { mutableStateOf(repo.widgetStyle()) }
     var popup by remember { mutableStateOf(repo.popupSettings()) }
+    var badgesEnabled by remember { mutableStateOf(NotificationBadgeStore.isEnabled(context)) }
+    var hasNotificationAccess by remember { mutableStateOf(NotificationBadgeStore.hasListenerAccess(context)) }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                val granted = NotificationBadgeStore.hasListenerAccess(context)
+                hasNotificationAccess = granted
+                if (granted && badgesEnabled) {
+                    BadgeNotificationListener.ensureBound(context)
+                    WidgetHelper.updateAll(context)
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     val change = { new: WidgetStyle ->
         style = new
         repo.saveWidgetStyle(new)
@@ -312,6 +335,68 @@ private fun SettingsDialog(repo: GroupRepository, updates: UpdateController, onC
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.widget_light_text), modifier = Modifier.weight(1f))
                     Switch(checked = style.lightText, onCheckedChange = { change(style.copy(lightText = it)) })
+                }
+
+                Text(
+                    stringResource(R.string.badges_section),
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(top = 24.dp),
+                )
+                Text(
+                    stringResource(R.string.badges_hint),
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(top = 4.dp),
+                ) {
+                    Text(stringResource(R.string.badges_enable), modifier = Modifier.weight(1f))
+                    Switch(
+                        checked = badgesEnabled,
+                        onCheckedChange = { enabled ->
+                            badgesEnabled = enabled
+                            NotificationBadgeStore.setEnabled(context, enabled)
+                        },
+                    )
+                }
+                if (badgesEnabled && !hasNotificationAccess) {
+                    Text(
+                        stringResource(
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                R.string.badges_permission_hint_api33
+                            } else {
+                                R.string.badges_permission_hint
+                            },
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                        },
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    ) { Text(stringResource(R.string.badges_open_access)) }
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        TextButton(
+                            onClick = {
+                                context.startActivity(
+                                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                                        .setData(Uri.fromParts("package", context.packageName, null)),
+                                )
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text(stringResource(R.string.badges_open_app_info)) }
+                    }
+                } else if (badgesEnabled) {
+                    Text(
+                        stringResource(R.string.badges_access_granted),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
                 }
 
                 Text(
