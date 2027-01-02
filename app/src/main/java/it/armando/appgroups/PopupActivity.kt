@@ -118,13 +118,25 @@ private fun GroupSheet(groupId: String?, onDismiss: () -> Unit) {
     val apps by produceState<List<PopupApp>?>(null, group) {
         value = withContext(Dispatchers.Default) {
             group?.apps.orEmpty().mapNotNull { ref ->
-                AppCatalog.find(context, ref)?.let { info ->
-                    PopupApp(
-                        info = info,
-                        label = info.label.toString(),
-                        icon = AppIconBitmap.of(info.getIcon(0)),
-                        badgeKey = AppBadgeKey(ref.pkg, ref.user),
+                when {
+                    ref.isWeb -> PopupApp(
+                        key = ref.stableKey,
+                        label = ref.label.ifBlank { ref.url.orEmpty() },
+                        icon = WebAppFetcher.entryIcon(context, ref),
+                        badgeKey = null,
+                        info = null,
+                        url = ref.url,
                     )
+                    else -> AppCatalog.find(context, ref)?.let { info ->
+                        PopupApp(
+                            key = info.componentName.flattenToString() + info.user.hashCode(),
+                            label = info.label.toString(),
+                            icon = AppIconBitmap.of(info.getIcon(0)),
+                            badgeKey = AppBadgeKey(ref.pkg, ref.user),
+                            info = info,
+                            url = null,
+                        )
+                    }
                 }
             }
         }
@@ -176,6 +188,7 @@ private fun GroupSheet(groupId: String?, onDismiss: () -> Unit) {
             )
         } else {
             val failed = stringResource(R.string.app_not_launchable)
+            val webFailed = stringResource(R.string.web_not_openable)
             val gridState = rememberLazyGridState()
             LazyVerticalGrid(
                 state = gridState,
@@ -187,14 +200,16 @@ private fun GroupSheet(groupId: String?, onDismiss: () -> Unit) {
                     .heightIn(max = itemHeight * settings.rows + rowSpacing * (settings.rows - 1)),
             ) {
                 items(loadedApps, key = { it.key }) { app ->
-                    val badgeCount = if (badgesActive) badgeCounts[app.badgeKey] ?: 0 else 0
+                    val badgeCount = if (badgesActive && app.badgeKey != null) badgeCounts[app.badgeKey] ?: 0 else 0
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
                             .height(itemHeight)
                             .clickable {
-                                if (AppCatalog.launch(context, app.info)) onDismiss()
-                                else Toast.makeText(context, failed, Toast.LENGTH_SHORT).show()
+                                val launched = if (app.url != null) WebAppFetcher.openUrl(context, app.url)
+                                else AppCatalog.launch(context, app.info ?: return@clickable)
+                                if (launched) onDismiss()
+                                else Toast.makeText(context, if (app.url != null) webFailed else failed, Toast.LENGTH_SHORT).show()
                             },
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -246,13 +261,15 @@ private fun NotificationBadge(count: Int, borderColor: Color, modifier: Modifier
 }
 
 private class PopupApp(
-    val info: LauncherActivityInfo,
+    val key: String,
     val label: String,
     val icon: ImageBitmap,
-    val badgeKey: AppBadgeKey,
-) {
-    val key = info.componentName.flattenToString() + info.user.hashCode()
-}
+    /** Null for web apps: they have no notifications of their own. */
+    val badgeKey: AppBadgeKey?,
+    /** Null for web apps, which carry a [url] instead of an installed activity. */
+    val info: LauncherActivityInfo?,
+    val url: String?,
+)
 
 private fun openEditor(context: Context, group: Group) {
     context.startActivity(

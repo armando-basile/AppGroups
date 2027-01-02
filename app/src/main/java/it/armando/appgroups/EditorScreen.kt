@@ -2,13 +2,10 @@ package it.armando.appgroups
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -24,6 +21,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DragIndicator
+import androidx.compose.material.icons.filled.Language
 import androidx.activity.compose.BackHandler
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
@@ -45,6 +43,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -52,14 +51,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EditorScreen(
     initial: Group,
@@ -77,21 +79,37 @@ fun EditorScreen(
     var showAppIconPicker by remember { mutableStateOf(false) }
     var showDelete by remember { mutableStateOf(false) }
     var showReorder by remember { mutableStateOf(false) }
+    var showWebDialog by remember { mutableStateOf(false) }
+    var editWeb by remember { mutableStateOf<AppRef?>(null) }
     var iconTab by remember { mutableStateOf(if (initial.iconKind == IconKind.APP) 0 else 1) }
 
     val symbolPainter = rememberVectorPainter(SymbolIcons.vector(draft.symbol))
     val errorLabel = stringResource(R.string.error_label)
     val errorApps = stringResource(R.string.error_apps)
 
+    // Icons of the web apps in the draft, stored on disk; loaded off the main thread.
+    val webRefs = remember(draft.apps) { draft.apps.filter { it.isWeb } }
+    val webIcons by produceState(emptyMap<String, ImageBitmap>(), webRefs) {
+        value = withContext(Dispatchers.Default) {
+            webRefs.associate { it.stableKey to WebAppFetcher.entryIcon(context, it) }
+        }
+    }
+
     if (showReorder) {
         BackHandler { showReorder = false }
         val byRef = apps.associateBy { it.ref }
-        val shown = draft.apps.mapNotNull { byRef[it] }
+        val shown = draft.apps.mapNotNull { ref ->
+            when {
+                ref.isWeb -> EntryUi(ref, ref.label.ifBlank { ref.url.orEmpty() }, webIcons[ref.stableKey])
+                else -> byRef[ref]?.let { EntryUi(it.ref, it.label, AppIconBitmap.of(it.activity.getIcon(0))) }
+            }
+        }
         ReorderScreen(
-            apps = shown,
+            entries = shown,
             columns = remember { GroupRepository(context).popupSettings().columns },
             onDone = { ordered ->
-                val missing = draft.apps.filterNot { it in byRef }
+                // Web apps are in [ordered]; this only keeps installed apps that can no longer be resolved.
+                val missing = draft.apps.filter { !it.isWeb && it !in byRef }
                 draft = draft.copy(apps = ordered + missing)
                 showReorder = false
             },
@@ -182,46 +200,13 @@ fun EditorScreen(
                         modifier = Modifier.padding(top = 12.dp),
                     ) { Text(stringResource(R.string.choose_app_icon)) }
                 } else {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    SymbolPickers(
+                        selectedColor = draft.color,
+                        onColorPick = { draft = draft.copy(color = it) },
+                        selectedSymbol = if (draft.iconKind == IconKind.SYMBOL) draft.symbol else "",
+                        onSymbolPick = { draft = draft.copy(iconKind = IconKind.SYMBOL, symbol = it) },
                         modifier = Modifier.padding(top = 12.dp),
-                    ) {
-                        SymbolIcons.colors.forEach { color ->
-                            Box(
-                                Modifier
-                                    .size(32.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(color))
-                                    .border(
-                                        width = if (color == draft.color) 3.dp else 0.dp,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        shape = CircleShape,
-                                    )
-                                    .clickable { draft = draft.copy(color = color) },
-                            )
-                        }
-                    }
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.padding(top = 12.dp),
-                    ) {
-                        SymbolIcons.all.forEach { (name, vector) ->
-                            val selected = draft.iconKind == IconKind.SYMBOL && draft.symbol == name
-                            Box(
-                                Modifier
-                                    .size(48.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        if (selected) MaterialTheme.colorScheme.primaryContainer
-                                        else MaterialTheme.colorScheme.surfaceVariant,
-                                    )
-                                    .clickable { draft = draft.copy(iconKind = IconKind.SYMBOL, symbol = name) },
-                                contentAlignment = Alignment.Center,
-                            ) { Icon(vector, contentDescription = name) }
-                        }
-                    }
+                    )
                 }
             }
             item {
@@ -246,8 +231,41 @@ fun EditorScreen(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                OutlinedButton(
+                    onClick = { editWeb = null; showWebDialog = true },
+                    modifier = Modifier.padding(top = 12.dp),
+                ) {
+                    Icon(Icons.Filled.Language, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text(stringResource(R.string.add_web_app), modifier = Modifier.padding(start = 6.dp))
+                }
             }
-            items(filtered, key = { it.ref.encode() }) { app ->
+            items(webRefs, key = { it.stableKey }) { ref ->
+                val icon = webIcons[ref.stableKey]
+                ListItem(
+                    modifier = Modifier.clickable { editWeb = ref; showWebDialog = true },
+                    leadingContent = {
+                        if (icon != null) {
+                            Image(bitmap = icon, contentDescription = null, modifier = Modifier.size(40.dp))
+                        } else {
+                            Box(
+                                Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(if (ref.color != 0) ref.color else SymbolIcons.colors.first())),
+                                contentAlignment = Alignment.Center,
+                            ) { Text("#", color = Color.White) }
+                        }
+                    },
+                    headlineContent = { Text(ref.label.ifBlank { ref.url.orEmpty() }) },
+                    supportingContent = {
+                        Text(ref.url.orEmpty().removePrefix("https://").removePrefix("http://").substringBefore('/'))
+                    },
+                    trailingContent = {
+                        Checkbox(checked = true, onCheckedChange = { draft = draft.copy(apps = draft.apps - ref) })
+                    },
+                )
+            }
+            items(filtered, key = { it.ref.stableKey }) { app ->
                 val checked = app.ref in draft.apps
                 val toggle = {
                     draft = draft.copy(apps = if (checked) draft.apps - app.ref else draft.apps + app.ref)
@@ -276,6 +294,22 @@ fun EditorScreen(
                 showAppIconPicker = false
             },
             onDismiss = { showAppIconPicker = false },
+        )
+    }
+
+    if (showWebDialog) {
+        WebAppDialog(
+            initial = editWeb,
+            onConfirm = { ref, png ->
+                if (png != null) GroupRepository(context).saveWebIcon(ref.url!!, png)
+                val updated = draft.apps.toMutableList()
+                editWeb?.let { old -> updated.removeAll { it.stableKey == old.stableKey } }
+                val existing = updated.indexOfFirst { it.url == ref.url }
+                if (existing >= 0) updated[existing] = ref else updated.add(ref)
+                draft = draft.copy(apps = updated)
+                showWebDialog = false
+            },
+            onDismiss = { showWebDialog = false },
         )
     }
 
@@ -332,7 +366,7 @@ private fun AppIconPickerDialog(apps: List<AppInfo>, onPick: (AppInfo) -> Unit, 
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.padding(top = 12.dp),
                 ) {
-                    gridItems(filtered, key = { it.ref.encode() }) { app ->
+                    gridItems(filtered, key = { it.ref.stableKey }) { app ->
                         Image(
                             bitmap = remember(app) { AppIconBitmap.of(app.activity.getIcon(0)) },
                             contentDescription = app.label,

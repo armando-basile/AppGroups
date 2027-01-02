@@ -37,6 +37,7 @@ Launcher folders are great until you want the same tidy look *everywhere*: on ev
 - **Unlimited groups** with your own **label** and **icon**.
 - **Two kinds of icons**: use the icon of any installed app, or pick a symbol from the built-in Material icon set on a colour of your choice.
 - **Popup with your apps** in a bottom sheet: choose 3, 4 or 5 columns and 3, 4 or 5 visible rows, then scroll for the rest.
+- **Web apps (PWA) in your groups**: add any site by its address — App Groups fetches its icon and the popup opens it like any other app. Nothing gets installed and nothing is added to your home screen.
 - **Drag and drop ordering** to place every app exactly where you want it.
 - **Preview** a group from the app before adding anything to the home screen.
 - **Home screen widget (1x1)** that is drawn to look like a launcher icon and has **no corner badge**. Icon size and label size are adjustable to match your launcher.
@@ -131,6 +132,17 @@ cd AppGroups
 
 # unit tests and lint
 ./gradlew testDebugUnitTest lintDebug
+```
+
+The usual tasks (debug/release builds, tests, lint, install on a device) are wrapped in `./dev.sh`, which also picks a JDK 21 when the system default is too new for Gradle. The build commands accept the app version, so a new APK can actually install over the one already on the device (Android refuses equal or lower `versionCode`):
+
+```bash
+./dev.sh debug                 # assembleDebug with the Gradle defaults
+./dev.sh debug v1.4.0          # versionName 1.4.0, versionCode 1004000 (same formula as the release workflow)
+./dev.sh install --bump        # installs a debug build with versionCode = installed + 1
+./dev.sh debug --code 42 --name 1.5.0-rc1
+./dev.sh ci                    # tests + lint + debug build, like CI
+./dev.sh help                  # all commands
 ```
 
 Release builds are signed with a key read from the environment (`KEYSTORE_FILE`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`). Without them a local `assembleRelease` falls back to the debug key.

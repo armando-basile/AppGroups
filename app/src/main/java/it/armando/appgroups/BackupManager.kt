@@ -24,6 +24,7 @@ class BackupData(
     val icons: Map<String, ByteArray>,
     val popup: PopupSettings,
     val widget: WidgetStyle,
+    val webIcons: Map<String, ByteArray> = emptyMap(),
 )
 
 /**
@@ -40,6 +41,7 @@ object BackupManager {
     private const val MAX_ICON_SIDE = 2048
     private const val MAX_GROUPS = 500
     private val ID_REGEX = Regex("[A-Za-z0-9-]{1,64}")
+    private val WEB_ICON_HASH_REGEX = Regex("[a-f0-9]{8,64}")
 
     fun serialize(context: Context): ByteArray {
         val repo = GroupRepository(context)
@@ -48,6 +50,11 @@ object BackupManager {
         groups.forEach { group ->
             repo.iconPng(group.id)?.let { icons.put(group.id, Base64.encodeToString(it, Base64.NO_WRAP)) }
         }
+        val webIcons = JSONObject()
+        groups.flatMap { it.apps }.filter { it.isWeb }.forEach { ref ->
+            val url = ref.url ?: return@forEach
+            repo.webIconPng(url)?.let { webIcons.put(WebAppFetcher.webIconHash(url), Base64.encodeToString(it, Base64.NO_WRAP)) }
+        }
         val popup = repo.popupSettings()
         val widget = repo.widgetStyle()
         val root = JSONObject().apply {
@@ -55,6 +62,7 @@ object BackupManager {
             put("createdAt", System.currentTimeMillis())
             put("groups", JSONArray(groups.map { it.toJson() }))
             put("icons", icons)
+            put("webIcons", webIcons)
             put("popup", JSONObject().put("columns", popup.columns).put("rows", popup.rows))
             put(
                 "widget",
@@ -97,6 +105,17 @@ object BackupManager {
             }
         }
 
+        // Icons of the web apps, keyed by URL hash; absent in older backups.
+        val webIcons = mutableMapOf<String, ByteArray>()
+        root.optJSONObject("webIcons")?.let { json ->
+            json.keys().forEach { hash ->
+                if (!WEB_ICON_HASH_REGEX.matches(hash)) return@forEach
+                val png = json.optString(hash).takeIf { it.isNotEmpty() }
+                    ?.let { runCatching { Base64.decode(it, Base64.DEFAULT) }.getOrNull() }
+                if (png != null && png.size <= MAX_ICON_BYTES && isValidPng(png)) webIcons[hash] = png
+            }
+        }
+
         val popup = root.optJSONObject("popup")?.let {
             PopupSettings(
                 columns = it.optInt("columns").takeIf { c -> c in PopupSettings.options } ?: PopupSettings().columns,
@@ -113,13 +132,13 @@ object BackupManager {
             )
         } ?: defaults
 
-        return BackupData(root.optLong("createdAt", 0L), groups, icons, popup, widget)
+        return BackupData(root.optLong("createdAt", 0L), groups, icons, popup, widget, webIcons)
     }
 
     fun apply(context: Context, data: BackupData) {
         val repo = GroupRepository(context)
         val before = repo.all()
-        repo.replaceAll(data.groups, data.icons)
+        repo.replaceAll(data.groups, data.icons, data.webIcons)
         repo.savePopupSettings(data.popup)
         repo.saveWidgetStyle(data.widget)
 

@@ -31,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -39,16 +40,19 @@ import androidx.compose.ui.unit.dp
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyGridState
 
+/** One entry of a group ready to be shown: an installed app or a web app, resolved to label and icon. */
+data class EntryUi(val ref: AppRef, val label: String, val icon: ImageBitmap?)
+
 /** Grid laid out like the popup (same columns), where apps are reordered with long-press and drag. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReorderScreen(
-    apps: List<AppInfo>,
+    entries: List<EntryUi>,
     columns: Int,
     onDone: (List<AppRef>) -> Unit,
     onClose: () -> Unit,
 ) {
-    var items by remember { mutableStateOf(apps) }
+    var items by remember { mutableStateOf(entries) }
     val gridState = rememberLazyGridState()
     val reorderState = rememberReorderableLazyGridState(gridState) { from, to ->
         items = items.toMutableList().apply { add(to.index, removeAt(from.index)) }
@@ -86,8 +90,8 @@ fun ReorderScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
             ) {
-                items(items, key = { it.ref.encode() }) { app ->
-                    ReorderableItem(reorderState, key = app.ref.encode()) { isDragging ->
+                items(items, key = { it.ref.stableKey }) { entry ->
+                    ReorderableItem(reorderState, key = entry.ref.stableKey) { isDragging ->
                         val elevation by animateDpAsState(if (isDragging) 8.dp else 0.dp, label = "drag")
                         Surface(
                             shadowElevation = elevation,
@@ -102,13 +106,15 @@ fun ReorderScreen(
                                     .height(itemHeight)
                                     .longPressDraggableHandle(),
                             ) {
-                                Image(
-                                    bitmap = remember(app) { AppIconBitmap.of(app.activity.getIcon(0)) },
-                                    contentDescription = null,
-                                    modifier = Modifier.size(56.dp),
-                                )
+                                entry.icon?.let { bitmap ->
+                                    Image(
+                                        bitmap = bitmap,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(56.dp),
+                                    )
+                                }
                                 Text(
-                                    text = app.label,
+                                    text = entry.label,
                                     style = MaterialTheme.typography.labelMedium,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,

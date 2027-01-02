@@ -9,14 +9,57 @@ import org.json.JSONObject
 import java.io.File
 import java.util.UUID
 
-data class AppRef(val pkg: String, val cls: String, val user: Long) {
+data class AppRef(
+    val pkg: String,
+    val cls: String,
+    val user: Long,
+    /** Non-null for web apps: the entry points to a URL instead of an installed activity. */
+    val url: String? = null,
+    val label: String = "",
+    val symbol: String = "",
+    val color: Int = 0,
+) {
+    val isWeb get() = url != null
+
+    /** Stable string used for list keys and dedup; [encode] is only the legacy serialization of an app entry. */
+    val stableKey get() = if (isWeb) "web|$url" else encode()
+
     fun encode() = "$pkg|$cls|$user"
+
+    /** The value stored in a group's apps array: the legacy string for apps, a JSON object for web apps. */
+    fun toEntryValue(): Any =
+        if (isWeb) {
+            JSONObject()
+                .put("url", url)
+                .put("label", label)
+                .put("symbol", symbol)
+                .put("color", color)
+        } else {
+            encode()
+        }
 
     companion object {
         fun decode(value: String): AppRef? {
             val parts = value.split("|")
             if (parts.size != 3) return null
             return AppRef(parts[0], parts[1], parts[2].toLongOrNull() ?: return null)
+        }
+
+        /** Reads one entry of a group's apps array: the legacy string or a web-app object; unknown shapes are dropped. */
+        fun fromEntryValue(value: Any?): AppRef? = when (value) {
+            is String -> decode(value)
+            is JSONObject -> runCatching {
+                AppRef(
+                    pkg = "",
+                    cls = "",
+                    user = 0,
+                    url = value.getString("url"),
+                    label = value.optString("label"),
+                    symbol = value.optString("symbol"),
+                    color = value.optInt("color", 0),
+                )
+            }.getOrNull()
+            else -> null
         }
     }
 }
@@ -41,7 +84,7 @@ data class Group(
         put("iconApp", iconApp?.encode())
         put("symbol", symbol)
         put("color", color)
-        put("apps", JSONArray(apps.map { it.encode() }))
+        put("apps", JSONArray(apps.map { it.toEntryValue() }))
     }
 
     companion object {
@@ -54,7 +97,7 @@ data class Group(
                 iconApp = o.optString("iconApp").takeIf { it.isNotEmpty() }?.let(AppRef::decode),
                 symbol = o.getString("symbol"),
                 color = o.getInt("color"),
-                apps = (0 until apps.length()).mapNotNull { AppRef.decode(apps.getString(it)) },
+                apps = (0 until apps.length()).mapNotNull { AppRef.fromEntryValue(apps.get(it)) },
             )
         }
     }
@@ -78,6 +121,8 @@ class GroupRepository(context: Context) {
     private val prefs: SharedPreferences =
         context.applicationContext.getSharedPreferences("groups", Context.MODE_PRIVATE)
     private val iconDir = File(context.applicationContext.filesDir, "icons").apply { mkdirs() }
+    // Kept separate from [iconDir]: replaceAll deletes every file there that is not a group id.
+    private val webIconDir = File(context.applicationContext.filesDir, "webicons").apply { mkdirs() }
     private val widgetPrefs: SharedPreferences =
         context.applicationContext.getSharedPreferences("widgets", Context.MODE_PRIVATE)
 
@@ -109,9 +154,18 @@ class GroupRepository(context: Context) {
 
     fun iconPng(id: String): ByteArray? = iconFile(id).takeIf { it.exists() }?.readBytes()
 
+    /** Icons of the web apps in the groups, keyed by URL hash. */
+    fun saveWebIcon(url: String, png: ByteArray) = webIconFile(url).writeBytes(png)
+
+    fun webIconPng(url: String): ByteArray? = webIconFile(url).takeIf { it.exists() }?.readBytes()
+
+    fun webIconBitmap(url: String): Bitmap? =
+        webIconPng(url)?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+
     /** Replaces every group and icon with the given ones. Callers must validate ids and PNG data beforehand. */
-    fun replaceAll(groups: List<Group>, icons: Map<String, ByteArray>) {
+    fun replaceAll(groups: List<Group>, icons: Map<String, ByteArray>, webIcons: Map<String, ByteArray> = emptyMap()) {
         icons.forEach { (id, png) -> iconFile(id).writeBytes(png) }
+        webIcons.forEach { (hash, png) -> File(webIconDir, "$hash.png").writeBytes(png) }
         val keep = groups.map { it.id }.toSet()
         iconDir.listFiles()?.filter { it.nameWithoutExtension !in keep }?.forEach { it.delete() }
         write(groups)
@@ -157,9 +211,14 @@ class GroupRepository(context: Context) {
 
     private fun iconFile(id: String) = File(iconDir, "$id.png")
 
+    private fun webIconFile(url: String) = File(webIconDir, "${WebAppFetcher.webIconHash(url)}.png")
+
     private fun write(groups: List<Group>) {
         val array = JSONArray(groups.map { it.toJson() })
         prefs.edit().putString(KEY, array.toString()).apply()
+        // Sweep icons of web apps that are no longer in any group.
+        val referenced = groups.flatMap { g -> g.apps.filter { it.isWeb }.mapNotNull { it.url?.let(WebAppFetcher::webIconHash) } }.toSet()
+        webIconDir.listFiles()?.filter { it.nameWithoutExtension !in referenced }?.forEach { it.delete() }
     }
 
     private companion object {

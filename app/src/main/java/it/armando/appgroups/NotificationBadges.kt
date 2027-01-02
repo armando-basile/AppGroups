@@ -65,6 +65,7 @@ fun groupBadgeCount(group: Group, counts: Map<AppBadgeKey, Int>): Int {
     val seen = HashSet<AppBadgeKey>(group.apps.size)
     var total = 0
     for (app in group.apps) {
+        if (app.isWeb) continue // web apps have no notifications of their own
         val key = AppBadgeKey(app.pkg, app.user)
         if (seen.add(key)) {
             total += counts[key] ?: 0
